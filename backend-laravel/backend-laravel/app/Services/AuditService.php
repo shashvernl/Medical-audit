@@ -11,8 +11,8 @@ class AuditService
 
     public function __construct()
     {
-        // Берем адрес из .env или используем стандартный
-        $this->apiUrl = config('services.python_api.url', 'http://127.0.0.1:8000');
+        // Берем адрес из .env или из конфига (там прописан порт 8001)
+        $this->apiUrl = rtrim(config('services.python_api.url', 'http://127.0.0.1:8001'), '/');
     }
 
     public function analyze(UploadedFile $file): array

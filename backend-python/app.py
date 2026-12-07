@@ -9,10 +9,15 @@ import re
 from pathlib import Path
 from datetime import datetime
 
-from database import init_db, save_episode
+from database import init_db
 from fact_extractor import extract_facts_from_pdf
 # Импортируем новую функцию умного поиска правил
 from rule_engine import evaluate_quality, get_rules_for_diagnosis
+
+# Единственный источник правды по данным — MySQL/SQLite Laravel.
+# Python-сервис ничего не хранит сам; он может только (опционально)
+# возвращать результат обратно в Laravel через webhook (см. ниже).
+LARAVEL_RESULT_URL = os.environ.get("LARAVEL_RESULT_URL", "")  # напр. http://127.0.0.1:8000/api/results
 
 app = FastAPI(title="Quality Checker")
 
@@ -129,10 +134,27 @@ async def check_epicrisis(file: UploadFile = File(...)):
         results, quality_score = evaluate_quality(rules, facts)
         print(f"📊 Результатов: {len(results)}, качество: {quality_score}%")
         
-        episode_id = save_episode(file.filename, facts, quality_score)
-        
+        # Данные НЕ храним в SQLite — единственный источник правды это Laravel.
+        # Если настроен webhook LARAVEL_RESULT_URL, дополнительно шлём результат туда.
+        if LARAVEL_RESULT_URL:
+            try:
+                import httpx
+                httpx.post(
+                    LARAVEL_RESULT_URL,
+                    json={
+                        "filename": file.filename,
+                        "diagnosis": diagnosis,
+                        "quality_score": round(quality_score, 1),
+                        "extracted_facts": facts[:20],
+                        "results": results,
+                    },
+                    timeout=10,
+                )
+            except Exception as e:
+                print(f"⚠️ Не удалось отправить результат в Laravel: {e}")
+
         return JSONResponse({
-            "episode_id": episode_id,
+            "episode_id": None,  # id присваивает только Laravel (таблица episodes)
             "quality_score": round(quality_score, 1),
             "results": results,
             "extracted_facts": facts[:20], # Ограничиваем вывод фактов, чтобы не перегружать ответ
@@ -150,4 +172,5 @@ async def check_epicrisis(file: UploadFile = File(...)):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    # Порт берём из окружения; по умолчанию 8001 (Laravel живёт на 8000).
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PYTHON_PORT", "8001")))
