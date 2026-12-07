@@ -35,7 +35,9 @@ return [
         ],
     ],
     'python_api' => [
-    'url' => env('PYTHON_API_URL', 'http://127.0.0.1:8000'),
+    // Python-движок анализа работает на порту 8001 (см. backend-python/app.py),
+    // чтобы не конфликтовать с `php artisan serve` (порт 8000).
+    'url' => env('PYTHON_API_URL', 'http://127.0.0.1:8001'),
     ],
 
 ];
